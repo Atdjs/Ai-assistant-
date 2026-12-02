@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Jarvis</string>
+    <string name="accessibility_service_description">Jarvis Screen Help reads visible non-sensitive text on your screen strictly when you explicitly ask for help. Password fields and banking apps are automatically skipped.</string>
+    <string name="dialer_activity_label">Jarvis Phone</string>
+</resources>
