@@ -88,7 +88,7 @@ class AlarmReceiver : BroadcastReceiver() {
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_jarvis_notif)
             .setContentTitle(title)
             .setContentText(label)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -98,6 +98,9 @@ class AlarmReceiver : BroadcastReceiver() {
             .setContentIntent(contentPending)
             .build()
 
-        nm.notify(alarmId.toInt().coerceAtLeast(1001), notification)
+        try {
+            nm.notify(alarmId.toInt().coerceAtLeast(1001), notification)
+        } catch (_: SecurityException) {
+        }
     }
 }

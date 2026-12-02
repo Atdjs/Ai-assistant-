@@ -101,7 +101,10 @@ fun SettingsScreen(
                         showDialerPrompt = false
                         val intent = PermissionInspector.createDefaultDialerRoleIntent(context)
                         if (intent != null && context is Activity) {
-                            roleLauncher.launch(intent)
+                            try {
+                                roleLauncher.launch(intent)
+                            } catch (_: Exception) {
+                            }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CyanGlow, contentColor = NavyDeep)

@@ -141,7 +141,10 @@ fun PermissionsScreen(
                     if (perm.isGranted && perm.kind == PermissionKind.RUNTIME) {
                         OutlinedButton(
                             onClick = {
-                                settingsLauncher.launch(PermissionInspector.openAppSettingsIntent(context))
+                                try {
+                                    settingsLauncher.launch(PermissionInspector.openAppSettingsIntent(context))
+                                } catch (_: Exception) {
+                                }
                             },
                             border = BorderStroke(1.dp, CyanGlow.copy(alpha = 0.45f)),
                             modifier = Modifier.testTag("change_permission_${perm.id}")
@@ -151,30 +154,37 @@ fun PermissionsScreen(
                     } else {
                         Button(
                             onClick = {
-                                when (perm.kind) {
-                                    PermissionKind.RUNTIME -> {
-                                        if (!perm.isGranted && perm.manifestPermissions.isNotEmpty()) {
-                                            runtimeLauncher.launch(perm.manifestPermissions.toTypedArray())
-                                        } else {
-                                            settingsLauncher.launch(PermissionInspector.openAppSettingsIntent(context))
+                                try {
+                                    when (perm.kind) {
+                                        PermissionKind.RUNTIME -> {
+                                            if (!perm.isGranted && perm.manifestPermissions.isNotEmpty()) {
+                                                runtimeLauncher.launch(perm.manifestPermissions.toTypedArray())
+                                            } else {
+                                                settingsLauncher.launch(PermissionInspector.openAppSettingsIntent(context))
+                                            }
+                                        }
+                                        PermissionKind.OVERLAY -> {
+                                            settingsLauncher.launch(PermissionInspector.openOverlaySettingsIntent(context))
+                                        }
+                                        PermissionKind.EXACT_ALARM -> {
+                                            settingsLauncher.launch(PermissionInspector.openExactAlarmSettingsIntent(context))
+                                        }
+                                        PermissionKind.ACCESSIBILITY -> {
+                                            settingsLauncher.launch(PermissionInspector.openAccessibilitySettingsIntent())
+                                        }
+                                        PermissionKind.DEFAULT_DIALER -> {
+                                            val intent = PermissionInspector.createDefaultDialerRoleIntent(context)
+                                            if (intent != null && context is Activity) {
+                                                roleLauncher.launch(intent)
+                                            } else {
+                                                settingsLauncher.launch(PermissionInspector.openAppSettingsIntent(context))
+                                            }
                                         }
                                     }
-                                    PermissionKind.OVERLAY -> {
-                                        settingsLauncher.launch(PermissionInspector.openOverlaySettingsIntent(context))
-                                    }
-                                    PermissionKind.EXACT_ALARM -> {
-                                        settingsLauncher.launch(PermissionInspector.openExactAlarmSettingsIntent(context))
-                                    }
-                                    PermissionKind.ACCESSIBILITY -> {
-                                        settingsLauncher.launch(PermissionInspector.openAccessibilitySettingsIntent())
-                                    }
-                                    PermissionKind.DEFAULT_DIALER -> {
-                                        val intent = PermissionInspector.createDefaultDialerRoleIntent(context)
-                                        if (intent != null && context is Activity) {
-                                            roleLauncher.launch(intent)
-                                        } else {
-                                            settingsLauncher.launch(PermissionInspector.openAppSettingsIntent(context))
-                                        }
+                                } catch (_: Exception) {
+                                    try {
+                                        settingsLauncher.launch(PermissionInspector.openAppSettingsIntent(context))
+                                    } catch (_: Exception) {
                                     }
                                 }
                             },

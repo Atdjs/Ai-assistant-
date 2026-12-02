@@ -9,6 +9,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -27,6 +28,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.ai.ConfirmationRequest
@@ -73,49 +75,61 @@ class WakeWordService : Service() {
             if (!PermissionInspector.isGranted(context, Manifest.permission.RECORD_AUDIO)) {
                 return false
             }
-            val intent = Intent(context, WakeWordService::class.java).apply {
-                action = ACTION_START
+            return try {
+                val intent = Intent(context, WakeWordService::class.java).apply {
+                    action = ACTION_START
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "Unable to start WakeWordService", e)
+                false
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
-            }
-            return true
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, WakeWordService::class.java))
+            try {
+                context.stopService(Intent(context, WakeWordService::class.java))
+            } catch (_: Exception) {
+            }
         }
 
         fun postBootResumeNotification(context: Context) {
-            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val ch = NotificationChannel(
-                    RESUME_CHANNEL_ID,
-                    "Jarvis Wake Word Resume",
-                    NotificationManager.IMPORTANCE_DEFAULT
+            try {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val ch = NotificationChannel(
+                        RESUME_CHANNEL_ID,
+                        "Jarvis Wake Word Resume",
+                        NotificationManager.IMPORTANCE_DEFAULT
+                    )
+                    nm.createNotificationChannel(ch)
+                }
+                val resumeIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(EXTRA_RESUME_WAKE_WORD, true)
+                }
+                val pending = PendingIntent.getActivity(
+                    context,
+                    33,
+                    resumeIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
-                nm.createNotificationChannel(ch)
+                val notification = NotificationCompat.Builder(context, RESUME_CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_jarvis_notif)
+                    .setContentTitle("Tap to resume \"Hey Jarvis\"")
+                    .setContentText("Device restarted. Tap to resume wake-word listening.")
+                    .setAutoCancel(true)
+                    .setContentIntent(pending)
+                    .build()
+                nm.notify(RESUME_NOTIF_ID, notification)
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not post boot resume notification", e)
             }
-            val resumeIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(EXTRA_RESUME_WAKE_WORD, true)
-            }
-            val pending = PendingIntent.getActivity(
-                context,
-                33,
-                resumeIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val notification = NotificationCompat.Builder(context, RESUME_CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("Tap to resume \"Hey Jarvis\"")
-                .setContentText("Device restarted. Tap to resume wake-word listening.")
-                .setAutoCancel(true)
-                .setContentIntent(pending)
-                .build()
-            nm.notify(RESUME_NOTIF_ID, notification)
         }
     }
 
@@ -153,6 +167,21 @@ class WakeWordService : Service() {
         offlineRouter = OfflineCommandRouter(applicationContext, repo, tools, prefs)
     }
 
+    private fun enterForegroundSafely(): Boolean {
+        return try {
+            val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(), fgType)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to promote WakeWordService to foreground", e)
+            false
+        }
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
@@ -178,7 +207,10 @@ class WakeWordService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                startForeground(NOTIF_ID, buildNotification())
+                if (!enterForegroundSafely()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 nm.cancel(RESUME_NOTIF_ID)
                 startMonitoring()
@@ -232,7 +264,7 @@ class WakeWordService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_jarvis_notif)
             .setContentTitle("Listening for \"Hey Jarvis\"")
             .setContentText("On-device wake word active (openWakeWord)")
             .setOngoing(true)
@@ -476,8 +508,14 @@ class WakeWordService : Service() {
             y = (56 * density).toInt()
         }
 
-        wm.addView(card, params)
-        popupView = card
+        try {
+            wm.addView(card, params)
+            popupView = card
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to attach wake-word popup overlay", e)
+            popupStatusText = null
+            popupBodyText = null
+        }
     }
 
     private fun updatePopup(status: String, body: String) {

@@ -159,7 +159,10 @@ fun MyDataScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
-                                saveFileLauncher.launch("jarvis_data_export.json")
+                                try {
+                                    saveFileLauncher.launch("jarvis_data_export.json")
+                                } catch (_: Exception) {
+                                }
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = CyanGlow,
@@ -173,13 +176,16 @@ fun MyDataScreen(
                         OutlinedButton(
                             onClick = {
                                 scope.launch {
-                                    val json = onBuildExportJson()
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "application/json"
-                                        putExtra(Intent.EXTRA_SUBJECT, "Jarvis Encrypted Vault Export")
-                                        putExtra(Intent.EXTRA_TEXT, json)
+                                    try {
+                                        val json = onBuildExportJson()
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, "Jarvis Encrypted Vault Export")
+                                            putExtra(Intent.EXTRA_TEXT, json)
+                                        }
+                                        context.startActivity(Intent.createChooser(shareIntent, "Share Jarvis Data"))
+                                    } catch (_: Exception) {
                                     }
-                                    context.startActivity(Intent.createChooser(shareIntent, "Share Jarvis Data"))
                                 }
                             },
                             border = BorderStroke(1.dp, CyanGlow.copy(alpha = 0.5f))

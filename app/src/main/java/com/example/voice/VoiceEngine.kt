@@ -80,7 +80,13 @@ class VoiceEngine(private val context: Context) {
             stopSpeaking()
             destroyRecognizer()
 
-            val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+            val recognizer = try {
+                SpeechRecognizer.createSpeechRecognizer(context)
+            } catch (e: Exception) {
+                Log.e(TAG, "createSpeechRecognizer failed", e)
+                onError("Speech recognition could not be initialized on this device.")
+                return@post
+            }
             speechRecognizer = recognizer
 
             recognizer.setRecognitionListener(object : RecognitionListener {
@@ -178,17 +184,22 @@ class VoiceEngine(private val context: Context) {
         if (!ttsReady || cleanText.isEmpty()) return
 
         mainHandler.post {
-            val engine = tts ?: return@post
-            val locale = detectSpeechLocale(cleanText, preferredLanguage)
-            val availability = engine.isLanguageAvailable(locale)
-            if (availability >= TextToSpeech.LANG_AVAILABLE) {
-                engine.language = locale
-            } else {
-                engine.language = Locale.US
+            try {
+                val engine = tts ?: return@post
+                val locale = detectSpeechLocale(cleanText, preferredLanguage)
+                val availability = engine.isLanguageAvailable(locale)
+                if (availability >= TextToSpeech.LANG_AVAILABLE) {
+                    engine.language = locale
+                } else {
+                    engine.language = Locale.US
+                }
+                engine.setSpeechRate(1.02f)
+                val utteranceId = "jarvis_${System.currentTimeMillis()}"
+                engine.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+            } catch (e: Exception) {
+                Log.e(TAG, "TTS speak failed", e)
+                _isSpeaking.value = false
             }
-            engine.setSpeechRate(1.02f)
-            val utteranceId = "jarvis_${System.currentTimeMillis()}"
-            engine.speak(cleanText, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         }
     }
 

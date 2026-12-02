@@ -107,7 +107,7 @@ class JarvisInCallService : InCallService() {
             ?: "Incoming Call"
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_jarvis_notif)
             .setContentTitle("Incoming Call")
             .setContentText(caller)
             .setPriority(NotificationCompat.PRIORITY_MAX)
@@ -119,7 +119,10 @@ class JarvisInCallService : InCallService() {
             .addAction(0, "Reject", rejectPending)
             .build()
 
-        nm.notify(NOTIF_ID, notification)
+        try {
+            nm.notify(NOTIF_ID, notification)
+        } catch (_: SecurityException) {
+        }
     }
 
     private fun cancelCallNotification() {

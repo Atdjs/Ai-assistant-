@@ -452,10 +452,14 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 _statusBanner.value = "Grant 'Display over other apps' in Permissions to show the Floating Orb."
                 return@launch
             }
-            securityPrefs.setFloatingOrbEnabled(enabled)
             if (enabled) {
-                FloatingOrbService.start(context)
+                val started = FloatingOrbService.start(context)
+                securityPrefs.setFloatingOrbEnabled(started)
+                if (!started) {
+                    _statusBanner.value = "Android blocked starting the Floating Orb service. Allow Notifications & Overlay in Permissions."
+                }
             } else {
+                securityPrefs.setFloatingOrbEnabled(false)
                 FloatingOrbService.stop(context)
             }
         }
@@ -471,10 +475,14 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 _statusBanner.value = "Grant Microphone permission in Permissions to enable 'Hey Jarvis'."
                 return@launch
             }
-            securityPrefs.setWakeWordEnabled(enabled)
             if (enabled) {
-                WakeWordService.start(context)
+                val started = WakeWordService.start(context)
+                securityPrefs.setWakeWordEnabled(started)
+                if (!started) {
+                    _statusBanner.value = "Could not start 'Hey Jarvis' microphone service. Check Microphone & Notification permissions."
+                }
             } else {
+                securityPrefs.setWakeWordEnabled(false)
                 WakeWordService.stop(context)
             }
         }

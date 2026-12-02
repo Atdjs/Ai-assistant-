@@ -8,12 +8,14 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -21,6 +23,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.example.MainActivity
 import com.example.R
 import com.example.security.SecurityPrefs
@@ -33,6 +36,7 @@ import kotlin.math.abs
 
 class FloatingOrbService : Service() {
     companion object {
+        private const val TAG = "FloatingOrbService"
         const val CHANNEL_ID = "jarvis_orb_channel"
         const val NOTIF_ID = 3301
         const val ACTION_START = "com.example.orb.START"
@@ -40,19 +44,29 @@ class FloatingOrbService : Service() {
         const val ACTION_PAUSE_JARVIS = "com.example.orb.PAUSE"
         const val EXTRA_TRIGGER_VOICE = "extra_trigger_voice"
 
-        fun start(context: Context) {
-            val intent = Intent(context, FloatingOrbService::class.java).apply {
-                action = ACTION_START
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+        fun start(context: Context): Boolean {
+            if (!Settings.canDrawOverlays(context)) return false
+            return try {
+                val intent = Intent(context, FloatingOrbService::class.java).apply {
+                    action = ACTION_START
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+                true
+            } catch (e: Exception) {
+                Log.e(TAG, "Unable to start FloatingOrbService", e)
+                false
             }
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, FloatingOrbService::class.java))
+            try {
+                context.stopService(Intent(context, FloatingOrbService::class.java))
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -65,6 +79,21 @@ class FloatingOrbService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+    }
+
+    private fun enterForegroundSafely(): Boolean {
+        return try {
+            val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(), fgType)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to enter foreground in FloatingOrbService", e)
+            false
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -86,7 +115,10 @@ class FloatingOrbService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                startForeground(NOTIF_ID, buildNotification())
+                if (!enterForegroundSafely()) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 if (Settings.canDrawOverlays(this)) {
                     showOrbOverlay()
                 }
@@ -137,7 +169,7 @@ class FloatingOrbService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_jarvis_notif)
             .setContentTitle("Jarvis Orb Active")
             .setContentText("Tap the floating cyan orb to talk or get screen help")
             .setOngoing(true)
@@ -166,8 +198,9 @@ class FloatingOrbService : Service() {
         container.background = circleDrawable
 
         val iconView = ImageView(this).apply {
-            setImageResource(R.mipmap.ic_launcher_round)
-            val pad = (8 * density).toInt()
+            setImageResource(R.drawable.ic_jarvis_notif)
+            setColorFilter(Color.parseColor("#FF00F0FF"))
+            val pad = (14 * density).toInt()
             setPadding(pad, pad, pad, pad)
         }
         container.addView(
@@ -221,16 +254,23 @@ class FloatingOrbService : Service() {
                     }
                     params.x = initialX + dx
                     params.y = initialY + dy
-                    wm.updateViewLayout(container, params)
+                    try {
+                        wm.updateViewLayout(container, params)
+                    } catch (_: Exception) {
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        val launch = Intent(this, MainActivity::class.java).apply {
-                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                            putExtra(EXTRA_TRIGGER_VOICE, true)
+                        try {
+                            val launch = Intent(this, MainActivity::class.java).apply {
+                                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                putExtra(EXTRA_TRIGGER_VOICE, true)
+                            }
+                            startActivity(launch)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Failed to open MainActivity from orb", e)
                         }
-                        startActivity(launch)
                     }
                     true
                 }
@@ -238,8 +278,12 @@ class FloatingOrbService : Service() {
             }
         }
 
-        wm.addView(container, params)
-        orbView = container
+        try {
+            wm.addView(container, params)
+            orbView = container
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to attach floating orb overlay", e)
+        }
     }
 
     private fun removeOrbOverlay() {

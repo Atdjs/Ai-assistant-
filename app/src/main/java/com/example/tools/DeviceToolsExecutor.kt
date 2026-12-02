@@ -220,23 +220,28 @@ class DeviceToolsExecutor(private val context: Context) {
         val client = LocationServices.getFusedLocationProviderClient(context)
         val location = withTimeoutOrNull(10_000L) {
             suspendCancellableCoroutine { cont ->
-                val cts = CancellationTokenSource()
-                cont.invokeOnCancellation { cts.cancel() }
-                client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
-                    .addOnSuccessListener { loc ->
-                        if (loc != null) {
-                            cont.resume(loc)
-                        } else {
+                try {
+                    val cts = CancellationTokenSource()
+                    cont.invokeOnCancellation { cts.cancel() }
+                    client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
+                        .addOnSuccessListener { loc ->
+                            if (loc != null) {
+                                cont.resume(loc)
+                            } else {
+                                client.lastLocation
+                                    .addOnSuccessListener { last -> cont.resume(last) }
+                                    .addOnFailureListener { cont.resume(null) }
+                            }
+                        }
+                        .addOnFailureListener {
                             client.lastLocation
                                 .addOnSuccessListener { last -> cont.resume(last) }
                                 .addOnFailureListener { cont.resume(null) }
                         }
-                    }
-                    .addOnFailureListener {
-                        client.lastLocation
-                            .addOnSuccessListener { last -> cont.resume(last) }
-                            .addOnFailureListener { cont.resume(null) }
-                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Location client error", e)
+                    if (cont.isActive) cont.resume(null)
+                }
             }
         }
 

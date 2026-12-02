@@ -123,7 +123,7 @@ fun JarvisApp(viewModel: JarvisViewModel) {
 
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // Ask for POST_NOTIFICATIONS and Exact Alarms cleanly on startup (app still works if denied)
+    // Ask for POST_NOTIFICATIONS and Exact Alarms cleanly once unlocked (app still works if denied)
     var askedStartupNotif by remember { mutableStateOf(false) }
     val exactAlarmLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -135,13 +135,16 @@ fun JarvisApp(viewModel: JarvisViewModel) {
     ) {
         viewModel.refreshPermissions()
     }
-    LaunchedEffect(Unit) {
-        if (!askedStartupNotif) {
+    LaunchedEffect(isLocked) {
+        if (!isLocked && !askedStartupNotif) {
             askedStartupNotif = true
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 !PermissionInspector.isGranted(context, Manifest.permission.POST_NOTIFICATIONS)
             ) {
-                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                try {
+                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } catch (_: Exception) {
+                }
             }
             if (!PermissionInspector.canScheduleExactAlarms(context)) {
                 val res = snackbarHostState.showSnackbar(
@@ -150,7 +153,14 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                     withDismissAction = true
                 )
                 if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) {
-                    exactAlarmLauncher.launch(PermissionInspector.openExactAlarmSettingsIntent(context))
+                    try {
+                        exactAlarmLauncher.launch(PermissionInspector.openExactAlarmSettingsIntent(context))
+                    } catch (_: Exception) {
+                        try {
+                            exactAlarmLauncher.launch(PermissionInspector.openAppSettingsIntent(context))
+                        } catch (_: Exception) {
+                        }
+                    }
                 }
             }
         }

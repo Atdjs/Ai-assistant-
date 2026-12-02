@@ -3,12 +3,15 @@ package com.example.security
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -47,21 +50,29 @@ class SecurityPrefs(private val context: Context) {
         val LAST_WORKOUT_DATE = stringPreferencesKey("last_workout_date")
     }
 
-    val settingsFlow: Flow<JarvisSettingsState> = context.jarvisDataStore.data.map { prefs ->
-        JarvisSettingsState(
-            isPaused = prefs[Keys.IS_PAUSED] ?: false,
-            appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
-            biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: true,
-            hasPinConfigured = !prefs[Keys.PIN_HASH].isNullOrBlank(),
-            spokenRepliesEnabled = prefs[Keys.SPOKEN_REPLIES] ?: true,
-            floatingOrbEnabled = prefs[Keys.FLOATING_ORB] ?: false,
-            wakeWordEnabled = prefs[Keys.WAKE_WORD] ?: false,
-            preferredLanguage = prefs[Keys.PREFERRED_LANGUAGE] ?: "Auto",
-            skipBankingApps = prefs[Keys.SKIP_BANKING] ?: true,
-            workoutStreak = prefs[Keys.WORKOUT_STREAK] ?: 0,
-            lastWorkoutDate = prefs[Keys.LAST_WORKOUT_DATE] ?: ""
-        )
-    }
+    val settingsFlow: Flow<JarvisSettingsState> = context.jarvisDataStore.data
+        .catch { exception ->
+            if (exception is IOException) {
+                emit(emptyPreferences())
+            } else {
+                throw exception
+            }
+        }
+        .map { prefs ->
+            JarvisSettingsState(
+                isPaused = prefs[Keys.IS_PAUSED] ?: false,
+                appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+                biometricEnabled = prefs[Keys.BIOMETRIC_ENABLED] ?: true,
+                hasPinConfigured = !prefs[Keys.PIN_HASH].isNullOrBlank(),
+                spokenRepliesEnabled = prefs[Keys.SPOKEN_REPLIES] ?: true,
+                floatingOrbEnabled = prefs[Keys.FLOATING_ORB] ?: false,
+                wakeWordEnabled = prefs[Keys.WAKE_WORD] ?: false,
+                preferredLanguage = prefs[Keys.PREFERRED_LANGUAGE] ?: "Auto",
+                skipBankingApps = prefs[Keys.SKIP_BANKING] ?: true,
+                workoutStreak = prefs[Keys.WORKOUT_STREAK] ?: 0,
+                lastWorkoutDate = prefs[Keys.LAST_WORKOUT_DATE] ?: ""
+            )
+        }
 
     suspend fun getSnapshot(): JarvisSettingsState = settingsFlow.first()
 
