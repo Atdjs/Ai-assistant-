@@ -44,8 +44,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -58,18 +61,28 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.credentials.CredentialManager
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
+import com.example.cloud.CloudSyncUiState
+import com.example.cloud.CloudSyncViewModel
+import com.example.cloud.FirestoreSyncRepository
+import com.example.cloud.observeFirebaseAuthState
+import com.example.cloud.signOutFromFirebase
 import com.example.security.BiometricHelper
 import com.example.tools.PermissionInspector
 import com.example.ui.components.ActionConfirmationDialog
 import com.example.ui.components.AppLockScreen
 import com.example.ui.components.TelemetryHeaderBar
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MyDataScreen
@@ -79,6 +92,10 @@ import com.example.ui.theme.CyanGlow
 import com.example.ui.theme.NavyDeep
 import com.example.ui.theme.NavyMid
 import com.example.ui.theme.SlateIce
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.delay
 
 enum class JarvisTab(
     val route: String,
@@ -96,10 +113,59 @@ enum class JarvisTab(
 @Composable
 fun JarvisApp(viewModel: JarvisViewModel) {
     val context = LocalContext.current
+    val currentUser by observeFirebaseAuthState().collectAsStateWithLifecycle(
+        initialValue = Firebase.auth.currentUser
+    )
+
+    if (currentUser == null) {
+        AuthScreen(onAuthSuccess = {})
+        return
+    }
+
+    val signedInUser = currentUser!!
+    val uid = signedInUser.uid
+    val accountName = signedInUser.displayName ?: "Jarvis User"
+    val accountEmail = signedInUser.email ?: ""
+
+    key(uid) {
+        val cloudViewModel: CloudSyncViewModel = viewModel(
+            key = uid,
+            factory = viewModelFactory {
+                initializer {
+                    val db = FirebaseFirestore.getInstance(
+                        context.applicationContext.getString(R.string.firestore_database_id)
+                    )
+                    CloudSyncViewModel(
+                        repository = FirestoreSyncRepository(db),
+                        currentUserId = uid
+                    )
+                }
+            }
+        )
+        AuthenticatedJarvisApp(
+            viewModel = viewModel,
+            cloudViewModel = cloudViewModel,
+            accountName = accountName,
+            accountEmail = accountEmail
+        )
+    }
+}
+
+@Composable
+private fun AuthenticatedJarvisApp(
+    viewModel: JarvisViewModel,
+    cloudViewModel: CloudSyncViewModel,
+    accountName: String,
+    accountEmail: String
+) {
+    val context = LocalContext.current
     val activity = context as? FragmentActivity
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: JarvisTab.HOME.route
+    val cloudSyncState by cloudViewModel.uiState.collectAsStateWithLifecycle()
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val orbState by viewModel.orbState.collectAsStateWithLifecycle()
@@ -120,6 +186,69 @@ fun JarvisApp(viewModel: JarvisViewModel) {
     val isLocked by viewModel.isLocked.collectAsStateWithLifecycle()
     val lockError by viewModel.lockError.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
+
+    val syncedHashes = remember { mutableStateMapOf<String, Int>() }
+
+    LaunchedEffect(
+        accountName,
+        settings.workoutStreak,
+        settings.lastWorkoutDate,
+        settings.preferredLanguage
+    ) {
+        delay(300)
+        val profileKey = "profile"
+        val profileHash = listOf(
+            accountName,
+            settings.workoutStreak,
+            settings.lastWorkoutDate,
+            settings.preferredLanguage
+        ).hashCode()
+        if (syncedHashes[profileKey] != profileHash) {
+            syncedHashes[profileKey] = profileHash
+            cloudViewModel.syncProfile(
+                displayName = accountName,
+                workoutStreak = settings.workoutStreak,
+                lastWorkoutDate = settings.lastWorkoutDate,
+                preferredLanguage = settings.preferredLanguage
+            )
+        }
+    }
+
+    LaunchedEffect(notesTodos) {
+        delay(300)
+        notesTodos.forEach { item ->
+            val keyName = "note_${item.id}"
+            val h = item.hashCode()
+            if (syncedHashes[keyName] != h) {
+                syncedHashes[keyName] = h
+                cloudViewModel.syncNote(item)
+            }
+        }
+    }
+
+    LaunchedEffect(alarms) {
+        delay(300)
+        alarms.forEach { alarm ->
+            val keyName = "alarm_${alarm.id}"
+            val h = alarm.hashCode()
+            if (syncedHashes[keyName] != h) {
+                syncedHashes[keyName] = h
+                cloudViewModel.syncAlarm(alarm)
+            }
+        }
+    }
+
+    LaunchedEffect(chats) {
+        delay(300)
+        chats.takeLast(50).forEach { chat ->
+            val keyName = "chat_${chat.id}"
+            val h = chat.hashCode()
+            if (syncedHashes[keyName] != h) {
+                syncedHashes[keyName] = h
+                cloudViewModel.syncChat(chat)
+            }
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -388,6 +517,11 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                                 )
                             }
                             composable(JarvisTab.MY_DATA.route) {
+                                val cloudSummary = when (val st = cloudSyncState) {
+                                    is CloudSyncUiState.Ready -> "${st.notesCount} notes • ${st.alarmsCount} alarms • ${st.chatsCount} chats"
+                                    is CloudSyncUiState.Loading -> "connecting..."
+                                    is CloudSyncUiState.Error -> "sync error"
+                                }
                                 MyDataScreen(
                                     chats = chats,
                                     notesTodos = notesTodos,
@@ -396,13 +530,30 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                                     geminiAudits = geminiAudits,
                                     onToggleTodo = { viewModel.toggleTodo(it) },
                                     onToggleAlarm = { viewModel.toggleAlarm(it) },
-                                    onDeleteChat = { viewModel.deleteChat(it) },
-                                    onDeleteNoteTodo = { viewModel.deleteNoteTodo(it) },
-                                    onDeleteAlarm = { viewModel.deleteAlarm(it) },
+                                    onDeleteChat = { chat ->
+                                        viewModel.deleteChat(chat) {
+                                            cloudViewModel.deleteChat(chat.id)
+                                        }
+                                    },
+                                    onDeleteNoteTodo = { note ->
+                                        viewModel.deleteNoteTodo(note) {
+                                            cloudViewModel.deleteNote(note.id)
+                                        }
+                                    },
+                                    onDeleteAlarm = { alarm ->
+                                        viewModel.deleteAlarm(alarm) {
+                                            cloudViewModel.deleteAlarm(alarm.id)
+                                        }
+                                    },
                                     onDeleteActionLog = { viewModel.deleteActionLog(it) },
                                     onDeleteGeminiAudit = { viewModel.deleteGeminiAudit(it) },
-                                    onClearAll = { viewModel.clearAllMyData() },
-                                    onBuildExportJson = { viewModel.buildExportJson() }
+                                    onClearAll = {
+                                        viewModel.clearAllMyData {
+                                            cloudViewModel.clearCloudData()
+                                        }
+                                    },
+                                    onBuildExportJson = { viewModel.buildExportJson() },
+                                    cloudSyncSummary = cloudSummary
                                 )
                             }
                             composable(JarvisTab.SETTINGS.route) {
@@ -410,6 +561,26 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                                     settings = settings,
                                     isDefaultDialer = PermissionInspector.isDefaultDialer(context),
                                     isWakeWordListening = isWakeWordListening,
+                                    accountName = accountName,
+                                    accountEmail = accountEmail,
+                                    cloudSyncState = cloudSyncState,
+                                    onSyncNow = {
+                                        cloudViewModel.syncAllToCloud(
+                                            displayName = accountName,
+                                            workoutStreak = settings.workoutStreak,
+                                            lastWorkoutDate = settings.lastWorkoutDate,
+                                            preferredLanguage = settings.preferredLanguage,
+                                            notes = notesTodos,
+                                            alarms = alarms,
+                                            chats = chats
+                                        )
+                                    },
+                                    onSignOut = {
+                                        signOutFromFirebase(
+                                            credentialManager = credentialManager,
+                                            scope = scope
+                                        )
+                                    },
                                     onTogglePause = { viewModel.togglePauseJarvis() },
                                     onToggleSpokenReplies = { viewModel.setSpokenReplies(it) },
                                     onToggleWakeWord = { viewModel.setWakeWordEnabled(it) },

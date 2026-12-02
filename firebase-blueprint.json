@@ -1,0 +1,226 @@
+{
+  "entities": {
+    "CloudUserProfile": {
+      "title": "Jarvis User Profile",
+      "description": "Authenticated user profile, fitness workout streak, and preferred assistant language synced across devices.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google Sign-In."
+        },
+        "workoutStreak": {
+          "type": "integer",
+          "description": "Consecutive workout days logged by the user."
+        },
+        "lastWorkoutDate": {
+          "type": "string",
+          "description": "ISO yyyy-MM-dd date string of the last logged workout or empty string."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["Auto", "English", "Hindi", "Hinglish"],
+          "description": "Preferred spoken/written language."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "workoutStreak",
+        "lastWorkoutDate",
+        "preferredLanguage",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudNoteTodo": {
+      "title": "Jarvis Cloud Note or To-Do",
+      "description": "User-authored note or to-do task synced to Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short title or task summary."
+        },
+        "body": {
+          "type": "string",
+          "description": "Detailed note or to-do body text."
+        },
+        "itemType": {
+          "type": "string",
+          "enum": ["NOTE", "TODO"],
+          "description": "Whether this item is a note or to-do task."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Completion state for to-do tasks."
+        },
+        "localId": {
+          "type": "integer",
+          "description": "Optional matching local Room identifier (0 if originated in cloud)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "body",
+        "itemType",
+        "completed",
+        "localId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudAlarm": {
+      "title": "Jarvis Cloud Alarm & Reminder",
+      "description": "User alarm, timer, or workout reminder synced to Firestore.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "label": {
+          "type": "string",
+          "description": "Alarm or reminder label."
+        },
+        "alarmType": {
+          "type": "string",
+          "enum": ["ALARM", "WORKOUT", "TIMER"],
+          "description": "Category of scheduled reminder."
+        },
+        "triggerAtMillis": {
+          "type": "integer",
+          "description": "Scheduled epoch trigger timestamp in milliseconds."
+        },
+        "repeatDaily": {
+          "type": "boolean",
+          "description": "Whether the alarm repeats every day."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether the alarm is currently active."
+        },
+        "localId": {
+          "type": "integer",
+          "description": "Matching local Room identifier (0 if originated in cloud)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "label",
+        "alarmType",
+        "triggerAtMillis",
+        "repeatDaily",
+        "active",
+        "localId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudChat": {
+      "title": "Jarvis Cloud Chat Message",
+      "description": "Synchronized Jarvis conversation message.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "jarvis"],
+          "description": "Message speaker role."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message text content."
+        },
+        "languageTag": {
+          "type": "string",
+          "enum": ["Auto", "English", "Hindi", "Hinglish"],
+          "description": "Language setting used for this message."
+        },
+        "localId": {
+          "type": "integer",
+          "description": "Matching local Room identifier (0 if originated in cloud)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "role",
+        "text",
+        "languageTag",
+        "localId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/CloudUserProfile" },
+      "description": "User profile, workout streak, and preferred language."
+    },
+    "/users/{userId}/notes_todos/{itemId}": {
+      "schema": { "$ref": "#/entities/CloudNoteTodo" },
+      "description": "Notes and to-dos owned by the authenticated user."
+    },
+    "/users/{userId}/alarms/{alarmId}": {
+      "schema": { "$ref": "#/entities/CloudAlarm" },
+      "description": "Alarms, timers, and workout reminders owned by the authenticated user."
+    },
+    "/users/{userId}/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/CloudChat" },
+      "description": "Conversation history synced for the authenticated user."
+    }
+  }
+}

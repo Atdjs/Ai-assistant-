@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.cloud.CloudSyncUiState
 import com.example.security.JarvisSettingsState
 import com.example.tools.PermissionInspector
 import com.example.ui.components.GlassCard
@@ -51,6 +52,11 @@ fun SettingsScreen(
     settings: JarvisSettingsState,
     isDefaultDialer: Boolean,
     isWakeWordListening: Boolean,
+    accountName: String,
+    accountEmail: String,
+    cloudSyncState: CloudSyncUiState,
+    onSyncNow: () -> Unit,
+    onSignOut: () -> Unit,
     onTogglePause: () -> Unit,
     onToggleSpokenReplies: (Boolean) -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
@@ -150,6 +156,65 @@ fun SettingsScreen(
                     onCheckedChange = { onTogglePause() },
                     testTag = "settings_pause_switch"
                 )
+            }
+
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                borderColor = EmeraldActive.copy(alpha = 0.35f)
+            ) {
+                Text(
+                    text = "FIREBASE CLOUD & ACCOUNT",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = CyanGlow
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = accountName.ifBlank { "Google Account" },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = FrostWhite
+                )
+                if (accountEmail.isNotBlank()) {
+                    Text(
+                        text = accountEmail,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = SlateIce
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                val syncLabel = when (cloudSyncState) {
+                    is CloudSyncUiState.Loading -> "Connecting to Firebase Firestore..."
+                    is CloudSyncUiState.Error -> "Cloud error: ${cloudSyncState.message}"
+                    is CloudSyncUiState.Ready -> {
+                        val base = "Firestore Active • ${cloudSyncState.notesCount} notes, ${cloudSyncState.alarmsCount} alarms, ${cloudSyncState.chatsCount} chats"
+                        if (cloudSyncState.isSyncing) "Syncing now..." else cloudSyncState.lastMessage ?: base
+                    }
+                }
+                Text(
+                    text = syncLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (cloudSyncState is CloudSyncUiState.Error) RedAlert else EmeraldActive
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onSyncNow,
+                        enabled = cloudSyncState !is CloudSyncUiState.Ready || !cloudSyncState.isSyncing,
+                        colors = ButtonDefaults.buttonColors(containerColor = CyanGlow, contentColor = NavyDeep),
+                        modifier = Modifier.testTag("cloud_sync_now_button")
+                    ) {
+                        Text("Sync Now")
+                    }
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        border = BorderStroke(1.dp, RedAlert.copy(alpha = 0.6f)),
+                        modifier = Modifier.testTag("firebase_sign_out_button")
+                    ) {
+                        Text("Sign Out", color = RedAlert)
+                    }
+                }
             }
 
             GlassCard(modifier = Modifier.fillMaxWidth()) {

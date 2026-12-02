@@ -1,0 +1,237 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads/writes unless explicitly allowed below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidLanguage(lang) {
+      return lang is string && lang in ['Auto', 'English', 'Hindi', 'Hinglish'];
+    }
+
+    function isValidCloudUserProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() <= 100 &&
+             data.workoutStreak is int &&
+             data.workoutStreak >= 0 &&
+             data.workoutStreak <= 10000 &&
+             data.lastWorkoutDate is string &&
+             data.lastWorkoutDate.size() <= 20 &&
+             isValidLanguage(data.preferredLanguage) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidCloudNoteTodo(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 300 &&
+             data.body is string &&
+             data.body.size() <= 4000 &&
+             data.itemType is string &&
+             data.itemType in ['NOTE', 'TODO'] &&
+             data.completed is bool &&
+             data.localId is int &&
+             data.localId >= 0 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidCloudAlarm(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.label is string &&
+             data.label.size() >= 1 &&
+             data.label.size() <= 200 &&
+             data.alarmType is string &&
+             data.alarmType in ['ALARM', 'WORKOUT', 'TIMER'] &&
+             data.triggerAtMillis is int &&
+             data.triggerAtMillis >= 0 &&
+             data.repeatDaily is bool &&
+             data.active is bool &&
+             data.localId is int &&
+             data.localId >= 0 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidCloudChat(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.role is string &&
+             data.role in ['user', 'jarvis'] &&
+             data.text is string &&
+             data.text.size() >= 1 &&
+             data.text.size() <= 16000 &&
+             isValidLanguage(data.languageTag) &&
+             data.localId is int &&
+             data.localId >= 0 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'workoutStreak',
+                         'lastWorkoutDate', 'preferredLanguage',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'workoutStreak',
+                         'lastWorkoutDate', 'preferredLanguage',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCloudUserProfile(incoming(), userId);
+
+      allow update: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidCloudUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'workoutStreak', 'lastWorkoutDate',
+                         'preferredLanguage', 'updatedAt'
+                       ]);
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /notes_todos/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+
+        allow create: if isValidId(userId) &&
+                         isValidId(itemId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'body', 'itemType',
+                           'completed', 'localId', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'body', 'itemType',
+                           'completed', 'localId', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCloudNoteTodo(incoming(), userId);
+
+        allow update: if isValidId(userId) &&
+                         isValidId(itemId) &&
+                         isOwner(userId) &&
+                         isValidCloudNoteTodo(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'body', 'itemType', 'completed', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(userId) && isValidId(itemId) && isOwner(userId);
+      }
+
+      match /alarms/{alarmId} {
+        allow get: if isValidId(userId) && isValidId(alarmId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+
+        allow create: if isValidId(userId) &&
+                         isValidId(alarmId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'label', 'alarmType', 'triggerAtMillis',
+                           'repeatDaily', 'active', 'localId', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'label', 'alarmType', 'triggerAtMillis',
+                           'repeatDaily', 'active', 'localId', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCloudAlarm(incoming(), userId);
+
+        allow update: if isValidId(userId) &&
+                         isValidId(alarmId) &&
+                         isOwner(userId) &&
+                         isValidCloudAlarm(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'label', 'alarmType', 'triggerAtMillis',
+                           'repeatDaily', 'active', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(userId) && isValidId(alarmId) && isOwner(userId);
+      }
+
+      match /chats/{chatId} {
+        allow get: if isValidId(userId) && isValidId(chatId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+
+        allow create: if isValidId(userId) &&
+                         isValidId(chatId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'role', 'text', 'languageTag',
+                           'localId', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'role', 'text', 'languageTag',
+                           'localId', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCloudChat(incoming(), userId);
+
+        allow update: if isValidId(userId) &&
+                         isValidId(chatId) &&
+                         isOwner(userId) &&
+                         isValidCloudChat(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'text', 'languageTag', 'updatedAt'
+                         ]);
+
+        allow delete: if isValidId(userId) && isValidId(chatId) && isOwner(userId);
+      }
+    }
+  }
+}

@@ -88,6 +88,7 @@ fun MyDataScreen(
     onDeleteGeminiAudit: (GeminiAuditItem) -> Unit,
     onClearAll: () -> Unit,
     onBuildExportJson: suspend () -> String,
+    cloudSyncSummary: String? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -151,7 +152,11 @@ fun MyDataScreen(
                     }
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "All chats, notes, reminders, action logs, and outbound Gemini payloads are encrypted locally. Export or delete any record below.",
+                        text = if (cloudSyncSummary.isNullOrBlank()) {
+                            "All chats, notes, reminders, action logs, and outbound Gemini payloads are encrypted locally. Export or delete any record below."
+                        } else {
+                            "All chats, notes, reminders, action logs, and outbound Gemini payloads are encrypted locally & synced with Firebase ($cloudSyncSummary)."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = SlateIce
                     )

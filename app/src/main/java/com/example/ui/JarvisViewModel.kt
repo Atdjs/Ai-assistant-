@@ -368,6 +368,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     fun deleteItemWithConfirmation(
         title: String,
         description: String,
+        onConfirmed: () -> Unit = {},
         onDelete: suspend () -> Unit
     ) {
         viewModelScope.launch {
@@ -381,24 +382,28 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             )
             if (confirmed) {
                 onDelete()
+                onConfirmed()
                 repository.logAction("delete_data", title, "SUCCESS")
             }
         }
     }
 
-    fun deleteChat(item: ChatMessage) = deleteItemWithConfirmation(
+    fun deleteChat(item: ChatMessage, onConfirmed: () -> Unit = {}) = deleteItemWithConfirmation(
         "Delete Chat Message",
-        "Permanently delete this message from your encrypted vault?"
+        "Permanently delete this message from your encrypted vault and cloud backup?",
+        onConfirmed = onConfirmed
     ) { repository.deleteChat(item.id) }
 
-    fun deleteNoteTodo(item: NoteTodoItem) = deleteItemWithConfirmation(
+    fun deleteNoteTodo(item: NoteTodoItem, onConfirmed: () -> Unit = {}) = deleteItemWithConfirmation(
         "Delete ${item.itemType}",
-        "Delete '${item.title}'?"
+        "Delete '${item.title}'?",
+        onConfirmed = onConfirmed
     ) { repository.deleteNoteTodo(item.id) }
 
-    fun deleteAlarm(alarm: ReminderAlarm) = deleteItemWithConfirmation(
+    fun deleteAlarm(alarm: ReminderAlarm, onConfirmed: () -> Unit = {}) = deleteItemWithConfirmation(
         "Delete Alarm",
-        "Cancel and delete '${alarm.label}'?"
+        "Cancel and delete '${alarm.label}'?",
+        onConfirmed = onConfirmed
     ) {
         AlarmScheduler.cancel(context, alarm.id)
         repository.deleteAlarm(alarm.id)
@@ -414,9 +419,10 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         "Delete this Gemini payload audit record?"
     ) { repository.deleteGeminiAudit(item.id) }
 
-    fun clearAllMyData() = deleteItemWithConfirmation(
-        "Wipe All Local Data",
-        "Delete all encrypted chats, notes, alarms, action logs, and Gemini audit records?"
+    fun clearAllMyData(onConfirmed: () -> Unit = {}) = deleteItemWithConfirmation(
+        "Wipe All Data",
+        "Delete all encrypted local records and synced Firebase cloud chats, notes, and alarms?",
+        onConfirmed = onConfirmed
     ) {
         alarms.value.forEach { AlarmScheduler.cancel(context, it.id) }
         aiEngine.resetSession()
